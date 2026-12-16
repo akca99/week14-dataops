@@ -1,0 +1,79 @@
+name: DataOps CI
+
+on:
+  push:
+    branches:
+      - dev
+
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Pandas Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Spark Client image
+        run: |
+          docker build \
+            -t week14-spark-client:1.0 \
+            -f docker/spark_client/Dockerfile .
+
+      - name: Run unit tests
+        run: |
+          docker run --rm \
+            -v "$PWD/apps:/project/apps:ro" \
+            -v "$PWD/tests:/project/tests:ro" \
+            -w /project \
+            --entrypoint python \
+            week14-spark-client:1.0 \
+            -m pytest -v -p no:cacheprovider tests/
+
+  dag-validation:
+    name: Airflow DAG Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Airflow image
+        run: |
+          docker build \
+            -t week14-airflow:3.1.5 \
+            -f docker/airflow/Dockerfile .
+
+      - name: Validate Airflow DAG
+        run: |
+          docker run --rm -i \
+            -v "$PWD/dags:/tmp/test_dags:ro" \
+            --entrypoint python \
+            week14-airflow:3.1.5 - <<'PY'
+          import importlib.util
+
+          spec = importlib.util.spec_from_file_location(
+              "dataops_transactions_dag",
+              "/tmp/test_dags/dataops_transactions_dag.py"
+          )
+
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          dag = module.dag
+          task = dag.get_task("run_etl_on_spark_client")
+
+          assert dag.dag_id == "dataops_transactions_pipeline"
+          assert dag.max_active_runs == 1
+          assert type(task).__name__ == "SSHOperator"
+          assert task.ssh_conn_id == "spark_client_ssh"
+
+          print("DAG IMPORT TEST SUCCESS")
+          PY
