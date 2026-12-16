@@ -1,0 +1,42 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+actions-runner/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Airflow
+logs/
+airflow.db
+airflow.cfg
+
+# Dataset
+data/
+*.csv
+*.zip
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Airflow runtime configuration
+config/
+simple_auth_manager_passwords.json*
+webserver_config.py
+
+# GitHub Actions local runner
+runner/
+_runner/
