@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.env.*
+secrets/
+data/
+screenshots/
+logs/
+runner/
+actions-runner/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/

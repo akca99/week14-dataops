@@ -1,0 +1,173 @@
+x-airflow-common: &airflow-common
+  image: week14-airflow:3.1.5
+
+  build:
+    context: .
+    dockerfile: docker/airflow/Dockerfile
+
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    GIT_ASKPASS: /usr/local/bin/git-askpass.sh
+    GIT_TERMINAL_PROMPT: "0"
+    AIRFLOW_CONN_SPARK_CLIENT_SSH: >-
+      {
+        "conn_type": "ssh",
+        "host": "spark_client",
+        "login": "ssh_train",
+        "port": 22,
+        "extra": {
+          "key_file": "/opt/airflow/ssh_key",
+          "no_host_key_check": false,
+          "allow_host_key_change": false,
+          "look_for_keys": false,
+          "host_key": "${SPARK_CLIENT_SSH_HOST_KEY:?Set SPARK_CLIENT_SSH_HOST_KEY}"
+        }
+      }
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD}@airflow-db/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?Set AIRFLOW_JWT_SECRET}
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_STORAGE_PATH: /opt/airflow/dag_bundles
+    AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST: >-
+      [
+        {
+          "name": "dataops-git-bundle",
+          "classpath": "airflow.providers.git.bundles.git.GitDagBundle",
+          "kwargs": {
+            "repo_url": "https://github.com/akca99/week14-dataops.git",
+            "tracking_ref": "main",
+            "subdir": "dags",
+            "refresh_interval": 30
+          }
+        }
+      ]
+
+  volumes:
+    - ./logs:/opt/airflow/logs
+    - ./config:/opt/airflow/config
+    - ./plugins:/opt/airflow/plugins
+    - ./secrets/airflow_ssh_key:/opt/airflow/ssh_key:ro
+    - ./secrets/github_token:/run/secrets/github_token:ro
+    - ./scripts/git-askpass.sh:/usr/local/bin/git-askpass.sh:ro
+    - airflow_dag_bundles:/opt/airflow/dag_bundles
+
+  user: "${AIRFLOW_UID:-50000}:0"
+
+  networks:
+    - vbo
+
+  depends_on:
+    airflow-db:
+      condition: service_healthy
+
+
+services:
+
+  spark_client:
+    image: week14-spark-client:1.0
+    container_name: week14-spark-client
+
+    build:
+      context: .
+      dockerfile: docker/spark_client/Dockerfile
+
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      GIT_ASKPASS: /usr/local/bin/git-askpass.sh
+      GIT_TERMINAL_PROMPT: "0"
+
+    volumes:
+      - ./secrets/airflow_ssh_key.pub:/run/secrets/airflow_public_key:ro
+      - spark_client_repo:/opt/dataops
+      - ./secrets/github_token:/run/secrets/github_token:ro
+      - ./scripts/git-askpass.sh:/usr/local/bin/git-askpass.sh:ro
+
+    networks:
+      - vbo
+
+    healthcheck:
+      test: ["CMD", "/usr/sbin/sshd", "-t"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  airflow-db:
+    image: postgres:17
+    container_name: week14-airflow-db
+
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: airflow
+
+    volumes:
+      - airflow_metadata:/var/lib/postgresql/data
+
+    networks:
+      - vbo
+
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+
+  airflow-init:
+    <<: *airflow-common
+    command: db migrate
+    restart: "no"
+
+
+  airflow-apiserver:
+    <<: *airflow-common
+    container_name: week14-airflow-apiserver
+    command: api-server
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    restart: unless-stopped
+
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: week14-airflow-scheduler
+    command: scheduler
+    restart: unless-stopped
+
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    container_name: week14-airflow-dag-processor
+    command: dag-processor
+    restart: unless-stopped
+
+
+  airflow-triggerer:
+    <<: *airflow-common
+    container_name: week14-airflow-triggerer
+    command: triggerer
+    restart: unless-stopped
+
+
+volumes:
+  spark_client_repo:
+  airflow_metadata:
+  airflow_dag_bundles:
+
+
+networks:
+  vbo:
+    external: true
+    name: 00_spark_compose_vbo
