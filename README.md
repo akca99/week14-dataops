@@ -520,3 +520,22 @@ deployment, workflow orchestration and data quality validation.
 
 The final deployment results will be documented after the
 pull request and automated CD process are completed.
+
+## Private GitHub Repository Authentication
+
+For private repository access, create a fine-grained GitHub
+Personal Access Token with the following permissions:
+
+- Repository access: week14-dataops
+- Contents: Read-only
+- Metadata: Read-only
+
+Store the token locally in `secrets/github_token`.
+
+The token is excluded from Git through `.gitignore`.
+
+Git authentication is handled through `GIT_ASKPASS`
+for both Airflow GitDagBundle and the Spark Client.
+
+No GitHub credentials are hardcoded in the application
+or committed to the repository.

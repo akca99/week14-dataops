@@ -22,6 +22,11 @@ chown ssh_train:ssh_train /opt/dataops
 # Prepare secure runtime configuration
 install -d -m 750 -o root -g ssh_train /etc/dataops
 
+# Configure secure GitHub authentication
+install -m 640 -o root -g ssh_train \
+    /run/secrets/github_token \
+    /etc/dataops/github_token
+
 umask 077
 
 ENV_FILE=/etc/dataops/runtime.env
@@ -51,6 +56,13 @@ VARIABLES=(
         printf 'export %s=%q\n' "$VAR" "${!VAR}"
     done
 } > "$ENV_FILE"
+
+# Make Git authentication available in SSH sessions
+printf '%s\n' \
+    'export GIT_ASKPASS=/usr/local/bin/git-askpass.sh' \
+    'export GIT_TERMINAL_PROMPT=0' \
+    'export GITHUB_TOKEN_FILE=/etc/dataops/github_token' \
+    >> "$ENV_FILE"
 
 chown root:ssh_train "$ENV_FILE"
 chmod 640 "$ENV_FILE"

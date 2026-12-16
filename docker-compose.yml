@@ -7,6 +7,8 @@ x-airflow-common: &airflow-common
 
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    GIT_ASKPASS: /usr/local/bin/git-askpass.sh
+    GIT_TERMINAL_PROMPT: "0"
     AIRFLOW_CONN_SPARK_CLIENT_SSH: >-
       {
         "conn_type": "ssh",
@@ -48,6 +50,8 @@ x-airflow-common: &airflow-common
     - ./config:/opt/airflow/config
     - ./plugins:/opt/airflow/plugins
     - ./secrets/airflow_ssh_key:/opt/airflow/ssh_key:ro
+    - ./secrets/github_token:/run/secrets/github_token:ro
+    - ./scripts/git-askpass.sh:/usr/local/bin/git-askpass.sh:ro
     - airflow_dag_bundles:/opt/airflow/dag_bundles
 
   user: "${AIRFLOW_UID:-50000}:0"
@@ -75,9 +79,15 @@ services:
     env_file:
       - .env
 
+    environment:
+      GIT_ASKPASS: /usr/local/bin/git-askpass.sh
+      GIT_TERMINAL_PROMPT: "0"
+
     volumes:
       - ./secrets/airflow_ssh_key.pub:/run/secrets/airflow_public_key:ro
       - spark_client_repo:/opt/dataops
+      - ./secrets/github_token:/run/secrets/github_token:ro
+      - ./scripts/git-askpass.sh:/usr/local/bin/git-askpass.sh:ro
 
     networks:
       - vbo
