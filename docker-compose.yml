@@ -7,6 +7,20 @@ x-airflow-common: &airflow-common
 
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW_CONN_SPARK_CLIENT_SSH: >-
+      {
+        "conn_type": "ssh",
+        "host": "spark_client",
+        "login": "ssh_train",
+        "port": 22,
+        "extra": {
+          "key_file": "/opt/airflow/ssh_key",
+          "no_host_key_check": false,
+          "allow_host_key_change": false,
+          "look_for_keys": false,
+          "host_key": "${SPARK_CLIENT_SSH_HOST_KEY:?Set SPARK_CLIENT_SSH_HOST_KEY}"
+        }
+      }
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD}@airflow-db/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
