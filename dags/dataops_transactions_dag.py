@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from airflow.sdk import DAG
+from airflow.sdk import DAG, Param
 from airflow.providers.ssh.operators.ssh import SSHOperator
 
 
@@ -11,6 +11,14 @@ with DAG(
     schedule=None,
     catchup=False,
     max_active_runs=1,
+    params={
+        "git_sha": Param(
+            default="",
+            type="string",
+            pattern="^([0-9a-f]{40})?$",
+            description="GitHub deployment commit SHA",
+        ),
+    },
     default_args={
         "owner": "dataops",
         "retries": 1,
@@ -38,8 +46,21 @@ with DAG(
             fi
 
             git fetch origin main
-            git checkout main
-            git merge --ff-only origin/main
+
+            GIT_SHA="{{ params.git_sha }}"
+
+            if [ -z "$GIT_SHA" ]; then
+                GIT_SHA=$(git rev-parse origin/main)
+            fi
+
+            if ! [[ "$GIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "Invalid Git commit SHA"
+                exit 1
+            fi
+
+            git merge-base --is-ancestor "$GIT_SHA" origin/main
+
+            git checkout --detach "$GIT_SHA"
 
             echo "Application Git commit:"
             git rev-parse HEAD

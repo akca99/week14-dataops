@@ -1,0 +1,115 @@
+name: DataOps CD
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dataops-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Trigger Airflow Pipeline
+    runs-on: [self-hosted, linux, x64, week14-dataops]
+    timeout-minutes: 20
+
+    steps:
+      - name: Check Airflow container
+        run: |
+          docker exec week14-airflow-apiserver airflow version
+
+      - name: Wait for GitDagBundle synchronization
+        shell: bash
+        run: |
+          echo "Expected commit: $GITHUB_SHA"
+
+          for attempt in $(seq 1 60); do
+            VERSION=$(docker exec week14-airflow-db \
+              psql -U airflow -d airflow -Atc "
+                SELECT bundle_version
+                FROM dag
+                WHERE dag_id = 'dataops_transactions_pipeline'
+                  AND bundle_name = 'dataops-git-bundle'
+                  AND is_paused = false
+                  AND is_stale = false
+                  AND has_import_errors = false;
+              ")
+
+            echo "Attempt: $attempt/60"
+            echo "Airflow bundle version: $VERSION"
+
+            if [ "$VERSION" = "$GITHUB_SHA" ]; then
+              echo "GitDagBundle synchronization successful."
+              exit 0
+            fi
+
+            sleep 5
+          done
+
+          echo "GitDagBundle synchronization timeout."
+          exit 1
+
+      - name: Trigger Airflow DAG
+        shell: bash
+        run: |
+          echo "Deployment commit: $GITHUB_SHA"
+
+          docker exec week14-airflow-apiserver \
+            airflow dags trigger \
+            dataops_transactions_pipeline \
+            --run-id "github_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}" \
+            --conf "{\"git_sha\":\"${GITHUB_SHA}\"}" \
+            --output json
+
+      - name: Wait for Airflow DAG result
+        shell: bash
+        run: |
+          RUN_ID="github_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+
+          echo "Monitoring DAG Run: $RUN_ID"
+
+          for attempt in $(seq 1 120); do
+            RESULT=$(docker exec week14-airflow-db \
+              psql -U airflow -d airflow -Atc "
+                SELECT state, COALESCE(bundle_version, '')
+                FROM dag_run
+                WHERE dag_id = 'dataops_transactions_pipeline'
+                  AND run_id = '$RUN_ID';
+              ")
+
+            IFS='|' read -r STATE VERSION <<< "$RESULT"
+
+            echo "Attempt: $attempt/120"
+            echo "DAG state: $STATE"
+            echo "Bundle version: $VERSION"
+
+            if [ -n "$VERSION" ] && [ "$VERSION" != "$GITHUB_SHA" ]; then
+              echo "ERROR: Bundle version mismatch."
+              exit 1
+            fi
+
+            case "$STATE" in
+              success)
+                if [ "$VERSION" != "$GITHUB_SHA" ]; then
+                  echo "ERROR: Expected bundle version not confirmed."
+                  exit 1
+                fi
+                echo "ETL pipeline completed successfully."
+                exit 0
+                ;;
+              failed)
+                echo "ETL pipeline failed."
+                exit 1
+                ;;
+            esac
+
+            sleep 5
+          done
+
+          echo "DAG execution timeout."
+          exit 1
