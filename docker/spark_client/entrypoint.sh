@@ -23,9 +23,14 @@ chown ssh_train:ssh_train /opt/dataops
 install -d -m 750 -o root -g ssh_train /etc/dataops
 
 # Configure secure GitHub authentication
-install -m 640 -o root -g ssh_train \
-    /run/secrets/github_token \
-    /etc/dataops/github_token
+if [ -f /run/github-auth/github_token ] && [ -s /run/github-auth/github_token ]; then
+    install -m 640 -o root -g ssh_train \
+        /run/github-auth/github_token \
+        /etc/dataops/github_token
+else
+    rm -f /etc/dataops/github_token
+    echo "Public GitHub repository mode."
+fi
 
 umask 077
 

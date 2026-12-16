@@ -530,7 +530,7 @@ Personal Access Token with the following permissions:
 - Contents: Read-only
 - Metadata: Read-only
 
-Store the token locally in `secrets/github_token`.
+Store the token locally in `secrets/github/github_token`.
 
 The token is excluded from Git through `.gitignore`.
 
@@ -605,3 +605,35 @@ Apache Airflow, RustFS, Pandas and PostgreSQL.
 
 The final PostgreSQL table contains 5941 unique records
 with zero duplicate rows.
+
+
+## Public Repository and Security
+
+GitHub authentication is optional for public repositories.
+
+Create the local authentication directory before starting Docker Compose:
+
+    mkdir -p secrets/github
+    chmod 700 secrets/github
+
+For public repositories, leave this directory empty.
+For private repositories, store a read-only GitHub token in
+`secrets/github/github_token` with permission mode 600.
+
+### Self-hosted Runner Security
+
+The automatic CI/CD pipeline was successfully demonstrated before
+the self-hosted runner was stopped and deregistered.
+
+The runner was removed for security reasons before public submission.
+Future automatic deployments require a properly configured trusted runner.
+
+### Authentication Validation
+
+- Spark Client private repository access: PASS
+- Airflow private repository access: PASS
+- Airflow-to-Spark SSH connection: PASS
+- Spark Client startup without a GitHub token: PASS
+
+Anonymous GitHub access and end-to-end deployment with the updated
+public repository configuration have not yet been validated.
