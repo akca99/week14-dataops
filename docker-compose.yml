@@ -50,7 +50,7 @@ x-airflow-common: &airflow-common
     - ./config:/opt/airflow/config
     - ./plugins:/opt/airflow/plugins
     - ./secrets/airflow_ssh_key:/opt/airflow/ssh_key:ro
-    - ./secrets/github_token:/run/secrets/github_token:ro
+    - ./secrets/github:/run/github-auth:ro
     - ./scripts/git-askpass.sh:/usr/local/bin/git-askpass.sh:ro
     - airflow_dag_bundles:/opt/airflow/dag_bundles
 
@@ -86,7 +86,7 @@ services:
     volumes:
       - ./secrets/airflow_ssh_key.pub:/run/secrets/airflow_public_key:ro
       - spark_client_repo:/opt/dataops
-      - ./secrets/github_token:/run/secrets/github_token:ro
+      - ./secrets/github:/run/github-auth:ro
       - ./scripts/git-askpass.sh:/usr/local/bin/git-askpass.sh:ro
 
     networks:
